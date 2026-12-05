@@ -52,6 +52,24 @@ export function createFx(canvas) {
     }
   }
 
+  // bubbles (and sparks for a well-timed boost) behind the boosting fish
+  function trail(x, y, good) {
+    parts.push({
+      kind: good && Math.random() < 0.5 ? "star" : "bubble",
+      x: x + (Math.random() - 0.5) * 20,
+      y: y + (Math.random() - 0.5) * 20,
+      vx: (Math.random() - 0.5) * 60,
+      vy: 40 + Math.random() * 60,
+      r: 4 + Math.random() * 7,
+      rot: Math.random() * 6,
+      vr: (Math.random() - 0.5) * 6,
+      c: good ? COLORS[2] : "#ffffff",
+      life: 0.8,
+      drag: 1.5,
+      up: -80,
+    });
+  }
+
   function bubbles(n = 40) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -126,5 +144,5 @@ export function createFx(canvas) {
   }
 
   resize();
-  return { resize, update, confetti, cheer, bubbles };
+  return { resize, update, confetti, cheer, bubbles, trail };
 }

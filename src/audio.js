@@ -81,6 +81,16 @@ export const sfx = {
     const f = 380 + Math.random() * 500;
     tone(f, now(), 0.16, { type: "sine", gain: 0.3, slideTo: f * 2.4 });
   },
+  twinkle() {
+    const t = now();
+    [96, 100, 103, 108].forEach((n, i) => tone(midi(n), t + i * 0.06, 0.18, { type: "sine", gain: 0.12 }));
+  },
+  boost(good) {
+    const t = now();
+    tone(220, t, 0.5, { type: "sawtooth", gain: 0.08, slideTo: good ? 1400 : 700 });
+    tone(330, t, 0.5, { type: "triangle", gain: 0.2, slideTo: good ? 1760 : 880 });
+    if (good) [84, 88, 91, 96].forEach((n, i) => tone(midi(n), t + 0.25 + i * 0.07, 0.25, { type: "square", gain: 0.08 }));
+  },
   finish() {
     tone(midi(91), now(), 0.3, { type: "triangle", gain: 0.18 });
   },

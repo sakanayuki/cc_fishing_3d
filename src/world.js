@@ -320,79 +320,23 @@ export function createWorld(scene) {
   }
   scene.add(floats);
 
-  // ---- arches ----
-  function banner(text, checker) {
-    const tex = canvasTexture(512, 128, (g, w, h) => {
-      if (checker) {
-        const c = 32;
-        for (let y = 0; y < h; y += c) for (let x = 0; x < w; x += c) {
-          g.fillStyle = (x / c + y / c) % 2 ? "#ffffff" : "#271814";
-          g.fillRect(x, y, c, c);
-        }
-        g.fillStyle = "rgba(255,255,255,0.92)";
-        g.beginPath();
-        g.roundRect(90, 14, w - 180, h - 28, 50);
-        g.fill();
-      } else {
-        g.fillStyle = "#ffdad2";
-        g.beginPath();
-        g.roundRect(0, 0, w, h, 64);
-        g.fill();
-      }
-      g.fillStyle = "#b42800";
-      g.font = '800 82px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif';
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(text, w / 2, h / 2 + 4);
-    });
-    tex.anisotropy = 4;
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.4, 0.6),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true }),
-    );
-    return { mesh: m, tex };
-  }
-  function arch(z, colorA, colorB, text, checker) {
+  // ---- arches (start: teal/white, goal: yellow/coral) ----
+  function arch(z, colorA, colorB) {
     const g = new THREE.Group();
     const R0 = 2.3;
     const segs = 12;
+    const geo = new THREE.TorusGeometry(R0, 0.13, 10, 8, Math.PI / segs);
+    const mats = [new THREE.MeshLambertMaterial({ color: colorA }), new THREE.MeshLambertMaterial({ color: colorB })];
     for (let i = 0; i < segs; i++) {
-      const seg = new THREE.Mesh(
-        new THREE.TorusGeometry(R0, 0.13, 10, 8, Math.PI / segs),
-        new THREE.MeshLambertMaterial({ color: i % 2 ? colorA : colorB }),
-      );
+      const seg = new THREE.Mesh(geo, mats[i % 2]);
       seg.rotation.z = (i * Math.PI) / segs;
       g.add(seg);
     }
-    if (!text) {
-      g.position.set(0, 0, z);
-      scene.add(g);
-      return { group: g };
-    }
-    const b = banner(text, checker);
-    b.mesh.position.set(0, R0 + 0.05, -0.01);
-    b.mesh.rotation.y = Math.PI; // readable from the -z side (race camera)
-    g.add(b.mesh);
-    const back = new THREE.Mesh(b.mesh.geometry, b.mesh.material.clone());
-    back.position.set(0, R0 + 0.05, 0.01); // readable from the +z side
-    g.add(back);
-    b.back = back;
     g.position.set(0, 0, z);
     scene.add(g);
-    return { group: g, banner: b };
   }
-  arch(0, 0x4fd1c5, 0xffffff, null, false); // start: arch only, keeps the start view clear
-  const goalArch = arch(COURSE, 0xffc83d, 0xff7a59, "ごーる", true);
-  // redraw the banner once the web font is ready
-  document.fonts?.ready.then(() => {
-    for (const a of [goalArch]) {
-      const nb = banner("ごーる", true);
-      for (const m of [a.banner.mesh, a.banner.back]) {
-        m.material.map = nb.tex;
-        m.material.needsUpdate = true;
-      }
-    }
-  });
+  arch(0, 0x4fd1c5, 0xffffff);
+  arch(COURSE, 0xffc83d, 0xff7a59);
 
   // ---- per-frame ----
   function update(dt, camera) {

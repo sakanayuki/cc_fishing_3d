@@ -388,45 +388,67 @@ button {
 }
 
 /* ---------- race ---------- */
+/* progress preview: always at the top, quiet and see-through */
 #progress {
   position: absolute;
-  left: calc(12px + var(--safe-l));
-  right: calc(80px + var(--safe-r));
-  top: calc(12px + var(--safe-t));
-  padding: 10px 12px;
+  left: calc(10px + var(--safe-l));
+  right: calc(78px + var(--safe-r));
+  top: calc(10px + var(--safe-t));
+  padding: 6px 8px;
   border-radius: var(--shape-xl);
-  background: color-mix(in srgb, var(--md-surface-container) 88%, transparent);
+  background: rgba(255, 248, 246, 0.16);
+  -webkit-backdrop-filter: blur(2px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  box-shadow: 0 4px 16px rgba(0, 30, 50, 0.25);
+  gap: 4px;
 }
 .lane {
   position: relative;
-  height: 34px;
-  border-radius: var(--shape-full);
-  background: var(--md-surface-container-highest);
+  display: grid;
+  grid-template-columns: 26px 6.4em 1fr;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
 }
-.lane.mine {
-  background: var(--md-primary-container);
-  outline: 3px solid var(--md-primary);
+.lane .lname {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  text-shadow: 0 1px 3px rgba(0, 30, 50, 0.8);
+}
+.lane.mine .lname {
+  color: var(--md-primary-container);
+}
+.lane .track {
+  position: relative;
+  height: 100%;
+  border-radius: var(--shape-full);
+  background: rgba(255, 255, 255, 0.14);
+}
+.lane.mine .track {
+  background: color-mix(in srgb, var(--md-primary-container) 38%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--md-primary-container) 80%, transparent);
 }
 .lane .goal {
   position: absolute;
-  right: 6px;
+  right: 5px;
   top: 50%;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   transform: translateY(-50%);
-  border-radius: 5px;
-  background: repeating-conic-gradient(#271814 0 25%, #fff 0 50%) 0 0 / 11px 11px;
+  border-radius: 4px;
+  opacity: 0.85;
+  background: repeating-conic-gradient(#271814 0 25%, #fff 0 50%) 0 0 / 9px 9px;
 }
 .lane .icon {
   position: absolute;
   top: 50%;
-  left: 0;
-  width: 64px;
-  height: 32px;
+  left: 2px;
+  width: 56px;
+  height: 28px;
   transform: translate(0, -50%);
   will-change: transform;
 }
@@ -434,33 +456,135 @@ button {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  /* thumbnails face left; flip so the head points at the goal */
+  transform: scaleX(-1);
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
 .lane .icon .mini-star {
   position: absolute;
-  left: -8px;
+  right: -6px;
   top: -8px;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   fill: var(--md-primary);
   stroke: #fff;
   stroke-width: 1.5px;
 }
 .lane .rank {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  transform: translateY(-50%) scale(0);
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
   font-weight: 800;
-  font-size: 17px;
+  font-size: 15px;
+  transform: scale(0);
   transition: transform var(--dur-fast) var(--spring-fast-spatial);
 }
 .lane.done .rank {
-  transform: translateY(-50%) scale(1);
+  transform: scale(1);
+}
+
+/* one-time boost button (M3 Expressive large FAB) */
+#boost {
+  position: absolute;
+  left: 50%;
+  bottom: calc(24px + var(--safe-b));
+  height: 96px;
+  padding: 0 36px 0 28px;
+  gap: 10px;
+  translate: -50% 0;
+  font-size: 30px;
+  white-space: nowrap;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  box-shadow: 0 6px 18px rgba(0, 30, 50, 0.35);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 300ms var(--spring-default-effects),
+    scale var(--dur-default) var(--spring-default-spatial),
+    border-radius var(--dur-fast) var(--spring-fast-spatial),
+    background-color 300ms;
+  overflow: visible;
+}
+#boost svg {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  fill: currentColor;
+}
+#boost .boost-label {
+  position: relative;
+}
+#boost.live {
+  opacity: 1;
+  scale: 1;
+}
+#boost:disabled {
+  pointer-events: none;
+}
+#boost.used {
+  opacity: 0;
+  scale: 0.4;
+  transition-duration: 600ms;
+}
+#boost.used.hit {
+  scale: 1.6;
+}
+/* the right moment for this fish: it sparkles */
+#boost.sparkle {
+  background: var(--medal-1);
+  color: var(--medal-1-on);
+  border-radius: var(--shape-xl);
+  animation:
+    boost-pulse 0.7s var(--spring-default-spatial) infinite alternate,
+    glow 0.9s ease-in-out infinite alternate;
+}
+#boost .sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+}
+#boost.sparkle .sparkles {
+  display: block;
+}
+#boost .sparkles i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: twinkle-star 1.1s ease-in-out infinite;
+}
+#boost .sparkles i:nth-child(1) { left: -10px; top: -12px; }
+#boost .sparkles i:nth-child(2) { right: -8px; top: -16px; animation-delay: 0.2s; width: 22px; height: 22px; }
+#boost .sparkles i:nth-child(3) { right: -18px; bottom: 10px; animation-delay: 0.45s; }
+#boost .sparkles i:nth-child(4) { left: 30%; top: -22px; animation-delay: 0.65s; width: 12px; height: 12px; }
+#boost .sparkles i:nth-child(5) { left: -18px; bottom: 4px; animation-delay: 0.85s; width: 20px; height: 20px; }
+#boost .sparkles i:nth-child(6) { left: 62%; bottom: -18px; animation-delay: 0.35s; }
+@keyframes boost-pulse {
+  to {
+    scale: 1.08;
+  }
+}
+@keyframes glow {
+  from {
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9), 0 0 18px 6px rgba(255, 200, 61, 0.8);
+  }
+  to {
+    box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.95), 0 0 44px 20px rgba(255, 220, 90, 0.95);
+  }
+}
+@keyframes twinkle-star {
+  0%, 100% {
+    transform: scale(0) rotate(0deg);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1) rotate(90deg);
+    opacity: 1;
+  }
 }
 
 .star-badge {
@@ -521,7 +645,8 @@ button {
 }
 #countdown.go .cd-text {
   color: var(--md-on-primary);
-  font-size: min(13vmin, 64px);
+  font-size: min(17vmin, 88px);
+  white-space: nowrap;
 }
 
 .cheer {
@@ -655,44 +780,19 @@ button {
     text-align: left;
     padding: 0;
   }
+  /* progress stays at the top; two columns keep it short */
   #progress {
-    /* vertical track on the right: fish climb toward the top */
-    left: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
     right: calc(84px + var(--safe-r));
-    top: calc(12px + var(--safe-t));
-    bottom: calc(12px + var(--safe-b));
-    flex-direction: row;
-    padding: 12px 10px;
   }
-  .lane {
-    width: 40px;
-    height: auto;
-  }
-  .lane .goal {
-    right: auto;
-    left: 50%;
-    top: 6px;
-    transform: translateX(-50%);
-  }
-  .lane .icon {
-    top: auto;
-    bottom: 0;
-    left: 50%;
-    width: 36px;
-    height: 72px;
-    transform: translate(-50%, 0);
-  }
-  .lane .icon img {
-    transform: rotate(-90deg) scale(2);
-  }
-  .lane .rank {
-    left: 50%;
-    top: auto;
-    bottom: 8px;
-    transform: translateX(-50%) scale(0);
-  }
-  .lane.done .rank {
-    transform: translateX(-50%) scale(1);
+  #boost {
+    left: auto;
+    right: calc(28px + var(--safe-r));
+    translate: 0 0;
+    height: 84px;
+    font-size: 26px;
   }
   #result-screen {
     justify-content: flex-end;

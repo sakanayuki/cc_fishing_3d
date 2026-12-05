@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- Dev-only page used by tools/make-thumbs.cjs to render fish thumbnails. -->
+<html><body><script type="module">
+import { loadFish } from "/src/vendor/fish-kit.js";
+import { FISH_LIST } from "/src/fishdata.js";
+import { thumbOf } from "/tools/thumb-render.js";
+const ids = FISH_LIST.map((f) => f.id);
+await loadFish("/assets/fish/", ids, { lo: false });
+window.__thumbs = Object.fromEntries(ids.map((id) => [id, thumbOf(id)]));
+</script></body></html>

@@ -3,25 +3,25 @@ import "@fontsource/m-plus-rounded-1c/800.css";
 import "./style.css";
 
 import * as THREE from "three";
-import { createFish, loadFish } from "./vendor/fish-kit.js";
+import { createFish, loadBakedFish, unloadFish } from "./vendor/fish-kit.js";
 import { createWorld, COURSE, FISH_Y, LANES } from "./world.js";
-import { planRace, progressAt } from "./race.js";
-import { nameOf, pickFour } from "./fishdata.js";
-import { thumbOf } from "./thumbs.js";
+import { BOOST, baseProgress, boostDistance, inSpurtWindow, planRace } from "./race.js";
+import { nameOf, pickFour, styleOf } from "./fishdata.js";
 import { createFx } from "./fx.js";
 import { shapeClip, startLoader } from "./shapes.js";
 import { initAudio, isMuted, playMusic, setMuted, sfx } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const app = $("app");
-const FISH_BASE = `${import.meta.env.BASE_URL}fish/`;
+const BASE = import.meta.env.BASE_URL;
+const FISH_BASE = `${BASE}fish/`;
+const thumbUrl = (id) => `${BASE}thumbs/${id}.webp`; // pre-rendered by tools/make-thumbs.cjs
 const STAR_SVG =
   '<svg viewBox="0 0 24 24" class="%c"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>';
 const star = (cls) => STAR_SVG.replace("%c", cls);
 
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 120);
 const world = createWorld(scene);
@@ -29,15 +29,45 @@ const fx = createFx($("fx"));
 
 const landscape = () => innerWidth > innerHeight;
 
+// Adaptive resolution: full sharpness where the device keeps up, fewer pixels
+// on slow devices so the game stays smooth (the scene itself never changes).
+const lowMemory = (navigator.deviceMemory ?? 8) <= 3;
+const MAX_RATIO = Math.min(devicePixelRatio || 1, lowMemory ? 1.5 : 2);
+let pixelRatio = MAX_RATIO;
+let frameSum = 0;
+let frameCount = 0;
+let goodSeconds = 0;
+function adaptResolution(rawDt) {
+  frameSum += rawDt;
+  frameCount++;
+  if (frameSum < 1) return;
+  const avg = frameSum / frameCount;
+  frameSum = frameCount = 0;
+  let next = pixelRatio;
+  if (avg > 1 / 40) {
+    next = Math.max(0.6, pixelRatio * 0.8);
+    goodSeconds = 0;
+  } else if (avg < 1 / 56 && ++goodSeconds >= 3) {
+    next = Math.min(MAX_RATIO, pixelRatio * 1.15);
+    goodSeconds = 0;
+  }
+  if (Math.abs(next - pixelRatio) > 0.01) {
+    pixelRatio = next;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(innerWidth, innerHeight, false);
+  }
+}
+
 function resize() {
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 56 : 44;
   camera.updateProjectionMatrix();
   fx.resize();
+  measureLanes();
 }
 addEventListener("resize", resize);
-resize();
 
 // ---------------------------------------------------------------- state
 let state = "boot";
@@ -46,12 +76,38 @@ const setState = (s) => {
   app.dataset.state = s;
 };
 
-/** @type {{id:string,name:string,actor:any,pos:THREE.Vector3,yaw:number,mode:string,move:any,orbit:any,plan:any,place:number,finished:boolean,jump:number,thumb:string,tag?:HTMLElement,laneEl?:HTMLElement}[]} */
 let racers = [];
 let chosen = -1;
-let race = null; // {t, order, results, done}
+let race = null;
 let roundToken = 0;
 const loaded = new Set();
+const loading = new Map();
+
+// ---------------------------------------------------------------- loading and memory
+function loadIds(ids) {
+  return Promise.all(
+    ids.map((id) => {
+      if (loaded.has(id)) return null;
+      if (!loading.has(id)) {
+        loading.set(
+          id,
+          loadBakedFish(FISH_BASE, [id]).then(() => {
+            loaded.add(id);
+            loading.delete(id);
+          }),
+        );
+      }
+      return loading.get(id);
+    }),
+  );
+}
+
+/** Keep only the models that are on screen or coming next. */
+function releaseExcept(keep) {
+  const drop = [...loaded].filter((id) => !keep.includes(id));
+  unloadFish(drop);
+  drop.forEach((id) => loaded.delete(id));
+}
 
 // ---------------------------------------------------------------- camera
 const camPos = new THREE.Vector3(0, 2, -11);
@@ -178,17 +234,31 @@ function updateFish(r, dt, time) {
   } else if (r.mode === "idle") {
     a.drive = null;
   }
+  if (r.jump >= 0) {
+    r.jump += dt;
+    if (r.jump > 1.4) {
+      r.jump = -1;
+      if (r.afterJump) a.setMotion(r.afterJump);
+    }
+  }
   const bob = r.mode === "idle" ? 0.03 * Math.sin(time * 1.6 + r.bobPh) : 0;
   a.object.position.set(r.pos.x, r.pos.y + bob + jumpHeight(r), r.pos.z);
   a.object.rotation.y = r.yaw;
   a.update(dt);
 }
 
+function jump(r, amp, motion = "air", after = "range") {
+  r.jumpAmp = amp;
+  r.jump = 0;
+  r.afterJump = after;
+  r.actor.setMotion(motion);
+}
+
 function jumpHeight(r) {
   if (r.jump < 0) return 0;
   const u = r.jump / 1.4;
   if (u >= 1) return 0;
-  return (r.jumpAmp ?? 1.3) * Math.sin(Math.PI * u);
+  return r.jumpAmp * Math.sin(Math.PI * u);
 }
 
 function disposeRacers() {
@@ -201,14 +271,6 @@ function disposeRacers() {
   $("progress").innerHTML = "";
 }
 
-async function loadIds(ids) {
-  const need = ids.filter((id) => !loaded.has(id));
-  if (need.length) {
-    await loadFish(FISH_BASE, need, { lo: false }); // high-detail models only
-    need.forEach((id) => loaded.add(id));
-  }
-}
-
 function spawnRacers(ids, mode) {
   racers = ids.map((id, i) => {
     const actor = createFish(id);
@@ -216,6 +278,7 @@ function spawnRacers(ids, mode) {
     const r = {
       id,
       name: nameOf(id),
+      style: styleOf(id),
       actor,
       pos: new THREE.Vector3(),
       yaw: 0,
@@ -223,11 +286,15 @@ function spawnRacers(ids, mode) {
       move: null,
       orbit: null,
       plan: null,
+      boost: null,
+      p: 0,
+      finishT: Infinity,
       place: -1,
-      finished: false,
       jump: -1,
+      jumpAmp: 0,
+      afterJump: null,
       bobPh: Math.random() * 6,
-      thumb: thumbOf(id),
+      thumb: thumbUrl(id),
     };
     if (mode === "orbit") {
       r.orbit = {
@@ -243,6 +310,15 @@ function spawnRacers(ids, mode) {
     }
     return r;
   });
+}
+
+/** Compile the fish shaders now, while the loader shows, not mid-animation. */
+async function warmUp() {
+  try {
+    await renderer.compileAsync(scene, camera);
+  } catch {
+    /* compiling later on first draw is fine */
+  }
 }
 
 // ---------------------------------------------------------------- select
@@ -278,28 +354,33 @@ function choose(i) {
   if (state !== "select" || chosen >= 0) return;
   chosen = i;
   sfx.pick();
-  racers.forEach((r, j) => {
-    r.tag.classList.add(j === i ? "chosen" : "other");
-  });
-  const r = racers[i];
-  r.actor.setMotion("range");
-  r.jumpAmp = 0.3;
-  r.jump = 0;
+  racers.forEach((r, j) => r.tag.classList.add(j === i ? "chosen" : "other"));
+  jump(racers[i], 0.3, "range", "hover");
   const token = roundToken;
   setTimeout(() => token === roundToken && toStart(), 1700);
 }
 
 // ---------------------------------------------------------------- race
+// Countdown cues on the race clock (t = 0 is the start), so they can never
+// drift from the race even when frames are slow.
+const CUES = [
+  { t: -2.4, text: "3", shape: "cookie9" },
+  { t: -1.6, text: "2", shape: "sunny" },
+  { t: -0.8, text: "1", shape: "flower" },
+  { t: 0, text: "ゴー！", shape: "burst", go: true },
+];
+
 function toStart() {
   setState("race");
-  for (const r of racers) r.tag.classList.add("gone");
   $("tags").innerHTML = "";
-  const { order, plans } = planRace(racers.length);
-  race = { t: -5.4, order, results: [], shown: false };
+  const plans = planRace(racers.map((r) => r.style));
+  race = { t: -5.4, cue: 0, finished: [], shown: false, boostUsed: false };
   racers.forEach((r, i) => {
     r.plan = plans[i];
-    r.place = order.indexOf(i);
-    r.finished = false;
+    r.boost = null;
+    r.p = 0;
+    r.finishT = Infinity;
+    r.place = -1;
     r.jump = -1;
     moveTo(r, new THREE.Vector3(LANES[i], FISH_Y, -0.7), 0, 3.0);
   });
@@ -307,170 +388,225 @@ function toStart() {
   buildProgress();
   $("star").classList.add("show");
   $("star").style.clipPath = shapeClip("cookie9");
-  const token = roundToken;
-  setTimeout(() => token === roundToken && countdown(token), 2900);
+  const b = $("boost");
+  b.disabled = true;
+  b.classList.remove("used", "sparkle", "live", "hit");
 }
 
-function countdown(token) {
+function runCues() {
+  while (race.cue < CUES.length && race.t >= CUES[race.cue].t) {
+    const c = CUES[race.cue++];
+    if (race.t - c.t > 0.5) continue; // skipped by a long stall: don't flash stale numbers
+    showCue(c);
+  }
+}
+
+function showCue(c) {
   const el = $("countdown");
-  const text = el.querySelector(".cd-text");
-  const shape = el.querySelector(".cd-shape");
-  const steps = [
-    ["3", "cookie9"],
-    ["2", "sunny"],
-    ["1", "flower"],
-    ["すたーと！", "burst"],
-  ];
-  playMusic("race");
-  steps.forEach(([t, s], k) => {
-    setTimeout(() => {
-      if (token !== roundToken) return;
-      text.textContent = t;
-      shape.style.clipPath = shapeClip(s);
-      el.classList.toggle("go", k === 3);
-      if (k === 3) sfx.go();
-      else sfx.beep();
-      el.animate(
-        [
-          { transform: "translate(-50%,-50%) scale(0) rotate(-40deg)", opacity: 1 },
-          { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.35 },
-          { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.75 },
-          { transform: "translate(-50%,-50%) scale(1.3) rotate(10deg)", opacity: 0 },
-        ],
-        { duration: 760, easing: "cubic-bezier(0.38, 1.21, 0.22, 1)", fill: "forwards" },
-      );
-    }, k * 800);
-  });
+  el.querySelector(".cd-text").textContent = c.text;
+  el.querySelector(".cd-shape").style.clipPath = shapeClip(c.shape);
+  el.classList.toggle("go", !!c.go);
+  if (c.go) {
+    sfx.go();
+    playMusic("race");
+    const b = $("boost");
+    b.disabled = false;
+    b.classList.add("live");
+  } else sfx.beep();
+  el.getAnimations().forEach((a) => a.cancel());
+  // pop in with a spring, hold, then fade out (easing per step, not over the whole run)
+  el.animate(
+    [
+      { transform: "translate(-50%,-50%) scale(0) rotate(-40deg)", opacity: 1, easing: "cubic-bezier(0.42, 1.67, 0.21, 0.9)" },
+      { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.4 },
+      { transform: "translate(-50%,-50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.8, easing: "ease-in" },
+      { transform: "translate(-50%,-50%) scale(1.3) rotate(10deg)", opacity: 0 },
+    ],
+    { duration: c.go ? 900 : 780, fill: "forwards" },
+  );
 }
 
+// progress panel: one row per fish, name always shown, icon faces the goal
+let laneTrackW = 0;
 function buildProgress() {
   const box = $("progress");
   box.innerHTML = "";
   racers.forEach((r, i) => {
     const lane = document.createElement("div");
     lane.className = "lane" + (i === chosen ? " mine" : "");
-    lane.innerHTML = `<div class="goal"></div><div class="rank medal"></div><div class="icon"><img alt="" src="${r.thumb}">${
+    lane.innerHTML = `<div class="rank medal"></div><span class="lname">${r.name}</span><div class="track"><div class="goal"></div><div class="icon"><img alt="" src="${r.thumb}">${
       i === chosen ? star("mini-star") : ""
-    }</div>`;
+    }</div></div>`;
     box.appendChild(lane);
     r.laneEl = lane;
+    r.iconEl = lane.querySelector(".icon");
   });
+  measureLanes();
 }
 
-const MEDAL_SHAPES = ["sunny", "cookie6", "flower", "circle"];
-
-function updateRace(dt) {
-  race.t += dt;
-  const t = race.t;
-  for (let i = 0; i < racers.length; i++) {
-    const r = racers[i];
-    if (t < 0) continue;
-    if (r.mode === "move") {
-      r.mode = "race";
-      r.actor.drive = null;
-    }
-    r.mode = "race";
-    const p = r.plan;
-    let z;
-    let speed;
-    if (t < p.T) {
-      z = progressAt(p, t) * COURSE;
-      speed = ((progressAt(p, t + 0.05) - progressAt(p, t)) * COURSE) / 0.05;
-      if (t > p.T - 7) r.actor.setMotion("power");
-      else r.actor.setMotion("swim");
-    } else {
-      const tau = 2.0;
-      const vEnd = ((1 - progressAt(p, p.T - 0.05)) * COURSE) / 0.05;
-      const s = t - p.T;
-      z = COURSE + vEnd * tau * (1 - Math.exp(-s / tau));
-      speed = vEnd * Math.exp(-s / tau);
-      if (!r.finished) {
-        r.finished = true;
-        race.results.push(i);
-        sfx.finish();
-        const medal = r.laneEl.querySelector(".rank");
-        medal.textContent = String(r.place + 1);
-        medal.classList.add(`m${r.place + 1}`);
-        medal.style.clipPath = shapeClip(MEDAL_SHAPES[r.place]);
-        r.laneEl.classList.add("done");
-        if (r.place === 0) {
-          r.jumpAmp = 1.3;
-          r.jump = 0;
-          r.actor.setMotion("air");
-          sfx.splash();
-        } else r.actor.setMotion("hover");
-      }
-    }
-    const L = r.actor.length;
-    const wobble = 0.06 * Math.sin(t * 0.9 + p.phase);
-    r.pos.set(LANES[i] + wobble, FISH_Y, z - 0.7);
-    r.yaw = 0.06 * Math.cos(t * 0.9 + p.phase) * 0.9;
-    r.actor.drive = { speed: Math.min(speed, 6 * L), turnRate: -0.05 * Math.sin(t * 0.9 + p.phase) };
-  }
-  // winner celebration
-  for (const r of racers) {
-    if (r.jump >= 0) {
-      r.jump += dt;
-      if (r.jump > 1.4) {
-        r.jump = -1;
-        r.actor.setMotion("range");
-      }
-    }
-  }
-  const last = racers.reduce((m, r) => Math.max(m, r.plan.T), 0);
-  if (!race.shown && t > last + 1.4) showResults();
-}
-
-function updateStar() {
-  const el = $("star");
-  if (chosen < 0 || !racers[chosen]) return;
-  const r = racers[chosen];
-  const v = r.actor.object.position.clone();
-  v.y += Math.max(0.12, r.actor.length * 0.15) + 0.08;
-  v.project(camera);
-  const x = (v.x * 0.5 + 0.5) * innerWidth;
-  const y = (-v.y * 0.5 + 0.5) * innerHeight;
-  el.style.transform = `translate(${x - 32}px, ${y - 64}px)`;
+function measureLanes() {
+  const r = racers.find((x) => x.laneEl);
+  if (!r) return;
+  const track = r.laneEl.querySelector(".track");
+  laneTrackW = Math.max(0, track.clientWidth - r.iconEl.clientWidth - 22);
 }
 
 function updateProgress() {
   for (const r of racers) {
-    const lane = r.laneEl;
-    if (!lane) continue;
-    const icon = lane.firstElementChild.nextElementSibling.nextElementSibling;
-    const p = THREE.MathUtils.clamp(r.pos.z / COURSE, 0, 1);
-    if (landscape()) {
-      const h = lane.clientHeight - icon.clientHeight - 30;
-      icon.style.transform = `translate(-50%, ${-p * h}px)`;
-    } else {
-      const w = lane.clientWidth - icon.clientWidth - 30;
-      icon.style.transform = `translate(${p * w}px, -50%)`;
-    }
+    if (!r.iconEl) continue;
+    const p = THREE.MathUtils.clamp(r.p, 0, 1);
+    r.iconEl.style.transform = `translate(${(p * laneTrackW).toFixed(1)}px, -50%)`;
   }
 }
 
+const MEDAL_SHAPES = ["sunny", "cookie6", "flower", "circle"];
+
+function progressOf(r, t) {
+  return baseProgress(r.plan, t) + boostDistance(r.boost, t) / COURSE;
+}
+
+function updateRace(dt) {
+  const prevT = race.t;
+  race.t += dt;
+  const t = race.t;
+  runCues();
+  if (t < 0) return;
+  const crossed = [];
+  for (let i = 0; i < racers.length; i++) {
+    const r = racers[i];
+    if (r.mode === "move" || r.mode === "idle") {
+      r.mode = "race";
+      r.actor.drive = null;
+    }
+    const before = r.p;
+    let p = progressOf(r, t);
+    let speed = ((progressOf(r, t + 0.05) - p) * COURSE) / 0.05;
+    if (r.finishT === Infinity && p >= 1) {
+      // exact crossing time inside this frame
+      const k = (1 - before) / Math.max(1e-6, p - before);
+      r.finishT = Math.max(0, prevT) + k * (t - Math.max(0, prevT));
+      r.vEnd = speed;
+      crossed.push(r);
+    }
+    if (r.finishT < Infinity) {
+      // glide to a stop after the line
+      const tau = 2.0;
+      const s = t - r.finishT;
+      p = 1 + (r.vEnd * tau * (1 - Math.exp(-s / tau))) / COURSE;
+      speed = r.vEnd * Math.exp(-s / tau);
+    } else {
+      const boosting = r.boost && t - r.boost.t0 < BOOST.duration;
+      r.actor.setMotion(boosting || t > r.plan.T - 7 ? "power" : "swim");
+    }
+    r.p = p;
+    const ph = r.plan.phase;
+    r.pos.set(LANES[i] + 0.06 * Math.sin(t * 0.9 + ph), FISH_Y, p * COURSE - 0.7);
+    r.yaw = 0.054 * Math.cos(t * 0.9 + ph);
+    r.actor.drive = { speed: Math.min(speed, 6 * r.actor.length), turnRate: -0.05 * Math.sin(t * 0.9 + ph) };
+  }
+  crossed.sort((a, b) => a.finishT - b.finishT);
+  for (const r of crossed) finish(r);
+  updateBoostButton(t);
+  if (!race.shown && race.finished.length === racers.length && t > race.lastT + 1.4) showResults();
+}
+
+function finish(r) {
+  r.place = race.finished.length;
+  race.finished.push(racers.indexOf(r));
+  race.lastT = race.t;
+  sfx.finish();
+  const medal = r.laneEl.querySelector(".rank");
+  medal.textContent = String(r.place + 1);
+  medal.classList.add(`m${r.place + 1}`);
+  medal.style.clipPath = shapeClip(MEDAL_SHAPES[r.place]);
+  r.laneEl.classList.add("done");
+  if (r.place === 0) {
+    jump(r, 1.3);
+    sfx.splash();
+  } else r.actor.setMotion("hover");
+  if (racers.indexOf(r) === chosen) endBoost();
+}
+
+// ---------------------------------------------------------------- boost
+function updateBoostButton(t) {
+  const b = $("boost");
+  if (race.boostUsed || chosen < 0) return;
+  const me = racers[chosen];
+  const good = me.finishT === Infinity && inSpurtWindow(me.plan, t);
+  if (good !== b.classList.contains("sparkle")) {
+    b.classList.toggle("sparkle", good);
+    if (good) sfx.twinkle();
+  }
+}
+
+function useBoost() {
+  if (state !== "race" || !race || race.t < 0 || race.boostUsed || chosen < 0) return;
+  const me = racers[chosen];
+  if (me.finishT < Infinity) return;
+  const good = inSpurtWindow(me.plan, race.t);
+  race.boostUsed = true;
+  me.boost = { t0: race.t, gain: good ? BOOST.good[me.style] : BOOST.plain };
+  sfx.boost(good);
+  me.actor.setMotion("power");
+  race.trail = { until: race.t + BOOST.duration, good };
+  endBoost(good);
+}
+
+function endBoost(good) {
+  const b = $("boost");
+  b.disabled = true;
+  b.classList.remove("sparkle", "live");
+  b.classList.add("used");
+  if (good) b.classList.add("hit");
+}
+
+function updateTrail() {
+  if (!race?.trail || race.t > race.trail.until || chosen < 0) return;
+  if (Math.random() > (race.trail.good ? 0.5 : 0.25)) return;
+  const v = racers[chosen].actor.object.position.clone();
+  v.z -= racers[chosen].actor.length * 0.6;
+  v.project(camera);
+  fx.trail((v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight, race.trail.good);
+}
+
+const starPos = new THREE.Vector3();
+function updateStar() {
+  if (chosen < 0 || !racers[chosen]) return;
+  const r = racers[chosen];
+  starPos.copy(r.actor.object.position);
+  starPos.y += Math.max(0.12, r.actor.length * 0.15) + 0.08;
+  starPos.project(camera);
+  const x = (starPos.x * 0.5 + 0.5) * innerWidth;
+  const y = (-starPos.y * 0.5 + 0.5) * innerHeight;
+  $("star").style.transform = `translate(${x - 32}px, ${y - 64}px)`;
+}
+
+const tagPos = new THREE.Vector3();
 function updateTags() {
   if (state !== "select") return;
   for (const r of racers) {
     if (!r.tag) continue;
-    const v = new THREE.Vector3(r.pos.x, r.pos.y - Math.max(0.17, r.actor.length * 0.16), r.pos.z);
-    v.project(camera);
-    const x = (v.x * 0.5 + 0.5) * innerWidth;
-    const y = (-v.y * 0.5 + 0.5) * innerHeight;
+    tagPos.set(r.pos.x, r.pos.y - Math.max(0.17, r.actor.length * 0.16), r.pos.z).project(camera);
+    const x = (tagPos.x * 0.5 + 0.5) * innerWidth;
+    const y = (-tagPos.y * 0.5 + 0.5) * innerHeight;
     r.tag.style.transform = `translate(calc(${x}px - 50%), ${y}px)`;
   }
 }
 
 // ---------------------------------------------------------------- result
+let nextIds = null;
+let nextLoad = null;
+
 function showResults() {
   race.shown = true;
-  const win = race.order[0] === chosen;
+  const order = race.finished;
+  const win = order[0] === chosen;
   const title = $("result-title");
   title.textContent = win ? "あたり！" : "がんばったね！";
   title.className = "display-s " + (win ? "win" : "lose");
   const list = $("ranking");
   list.innerHTML = "";
-  race.order.forEach((idx, place) => {
+  order.forEach((idx, place) => {
     const r = racers[idx];
     const li = document.createElement("li");
     if (idx === chosen) li.className = "mine";
@@ -481,15 +617,12 @@ function showResults() {
   });
   setState("result");
   $("star").classList.remove("show");
-  // the fish turn to face the camera, the winner jumps again
   racers.forEach((r) => {
     r.mode = "idle";
     r.actor.drive = null;
   });
-  const winner = racers[race.order[0]];
-  winner.jumpAmp = 0.6;
-  winner.jump = 0;
-  winner.actor.setMotion("air");
+  race.cheerAt = race.t;
+  jump(racers[order[0]], 0.6);
   if (win) {
     sfx.fanfare();
     fx.confetti();
@@ -497,12 +630,19 @@ function showResults() {
     sfx.cheerUp();
     fx.bubbles();
   }
+  // fetch and prepare the next four fish while the child looks at the results
+  nextIds = pickFour();
+  nextLoad = new Promise((res) => setTimeout(res, 1500)).then(() => loadIds(nextIds));
 }
 
-function turnToCamera(dt) {
-  if (state !== "result") return;
-  for (const r of racers) {
-    r.yaw = angleLerp(r.yaw, Math.PI, 1 - Math.exp(-2.5 * dt));
+function updateResult(dt) {
+  race.t += dt;
+  for (const r of racers) r.yaw = angleLerp(r.yaw, Math.PI, 1 - Math.exp(-2.5 * dt));
+  // the winner jumps for joy every few seconds
+  const w = racers[race.finished[0]];
+  if (w && w.jump < 0 && race.t - race.cheerAt > 3.6) {
+    race.cheerAt = race.t;
+    jump(w, 0.6);
   }
 }
 
@@ -511,11 +651,15 @@ async function nextRound() {
   sfx.tap();
   race = null;
   $("star").classList.remove("show");
+  const ids = nextIds ?? pickFour();
+  const ready = nextLoad ?? loadIds(ids);
+  nextIds = nextLoad = null;
   disposeRacers();
-  const ids = pickFour();
-  await withLoading(loadIds(ids));
+  await withLoading(ready.then(() => loadIds(ids)));
+  releaseExcept(ids);
   spawnRacers(ids, "move");
   enterSelect(true);
+  await warmUp();
 }
 
 let loaderAnim = null;
@@ -548,6 +692,11 @@ $("again").addEventListener("click", () => {
   if (state === "result") nextRound();
 });
 
+$("boost").addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  useBoost();
+});
+
 const muteBtn = $("mute");
 muteBtn.classList.toggle("muted", isMuted());
 muteBtn.addEventListener("click", (e) => {
@@ -557,6 +706,7 @@ muteBtn.addEventListener("click", (e) => {
   muteBtn.classList.toggle("muted", isMuted());
 });
 
+const pickPos = new THREE.Vector3();
 app.addEventListener("pointerdown", (e) => {
   if (e.target.closest("button")) return;
   if (state === "select" && chosen < 0) {
@@ -564,9 +714,9 @@ app.addEventListener("pointerdown", (e) => {
     let best = -1;
     let bd = Infinity;
     racers.forEach((r, i) => {
-      const v = r.actor.object.position.clone().project(camera);
-      const x = (v.x * 0.5 + 0.5) * innerWidth;
-      const y = (-v.y * 0.5 + 0.5) * innerHeight;
+      pickPos.copy(r.actor.object.position).project(camera);
+      const x = (pickPos.x * 0.5 + 0.5) * innerWidth;
+      const y = (-pickPos.y * 0.5 + 0.5) * innerHeight;
       const d = Math.hypot(x - e.clientX, (y - e.clientY) * 1.6);
       if (d < bd) {
         bd = d;
@@ -586,35 +736,12 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 const clock = new THREE.Clock();
 let elapsed = 0;
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta();
+  const dt = Math.min(raw, 0.05);
   elapsed += dt;
+  adaptResolution(raw);
   if (state === "race" && race) updateRace(dt);
-  else if (state === "result" && race) {
-    race.t += dt;
-    for (const r of racers) {
-      if (r.jump >= 0) {
-        r.jump += dt;
-        if (r.jump > 1.4) {
-          r.jump = -1;
-          r.actor.setMotion("range");
-          setTimeout(() => {
-            if (state === "result" && r.jump < 0) {
-              r.jump = 0;
-              r.actor.setMotion("air");
-            }
-          }, 2200);
-        }
-      }
-    }
-  } else {
-    for (const r of racers) {
-      if (r.jump >= 0) {
-        r.jump += dt;
-        if (r.jump > 1.4) r.jump = -1;
-      }
-    }
-  }
-  turnToCamera(dt);
+  else if (state === "result" && race) updateResult(dt);
   for (const r of racers) updateFish(r, dt, elapsed);
   cameraTarget(dt);
   world.update(dt, camera);
@@ -622,16 +749,32 @@ renderer.setAnimationLoop(() => {
   if (state === "race") {
     updateStar();
     updateProgress();
+    updateTrail();
   }
   fx.update(dt);
   renderer.render(scene, camera);
 });
 
 // ---------------------------------------------------------------- boot
+resize();
 setState("title");
 const firstIds = pickFour();
-const firstLoad = loadIds(firstIds).then(() => {
+const firstLoad = loadIds(firstIds).then(async () => {
   if (racers.length === 0) spawnRacers(firstIds, "orbit");
+  await warmUp();
 });
 // expose for automated smoke tests
-window.__osakana = { get state() { return state; }, get race() { return race; }, get racers() { return racers; } };
+window.__osakana = {
+  get state() {
+    return state;
+  },
+  get race() {
+    return race;
+  },
+  get racers() {
+    return racers;
+  },
+  get chosen() {
+    return chosen;
+  },
+};

@@ -2,6 +2,7 @@
 
 3 さいから あそべる、おさかなの レース よそう ゲーム。
 ランダムな 4 ひきから「いちばんに なる こ」を えらぶと、うみの なかで じどうで レースが はじまります。
+レースちゅうに 1 かいだけ「びゅーん！」で おうえんできます。キラキラ ひかったら チャンス！
 
 - three.js + [Fish Kit](src/vendor/FISH-KIT-LICENSE.txt)（CC0）の 18 しゅの さかな
 - UI は Material 3 Expressive
@@ -17,6 +18,8 @@ npm run dev      # http://localhost:5173
 npm run build    # dist/ に出力
 npm run preview  # ビルド結果を確認
 ```
+
+魚のデータは前もって焼き込んであります（`public/fish/`, `public/thumbs/`）。作り直し方は [docs/DESIGN.md](docs/DESIGN.md) の「魚を足す・変えたとき」。
 
 ## 公開（GitHub Pages）
 

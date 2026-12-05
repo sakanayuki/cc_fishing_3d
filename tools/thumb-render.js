@@ -1,7 +1,7 @@
-// Side-view pictures of each fish, rendered from the real 3D model once per
-// fish with a small off-screen renderer (used by the progress bar and results).
+// Dev-only: renders a side view of each fish (used by tools/make-thumbs.cjs).
+// The pictures are saved to public/thumbs/ so the game never renders them at run time.
 import * as THREE from "three";
-import { createFish } from "./vendor/fish-kit.js";
+import { createFish } from "/src/vendor/fish-kit.js";
 
 let renderer = null;
 let scene = null;
@@ -11,7 +11,7 @@ const cache = new Map();
 function setup() {
   renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
-  renderer.setSize(256, 128, false);
+  renderer.setSize(320, 160, false);
   renderer.setClearColor(0, 0);
   scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xd6f4ff, 0x56614a, 1.3));
@@ -42,7 +42,7 @@ export function thumbOf(id) {
   camera.lookAt(c.x, c.y, 0);
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL("image/png");
+  const url = renderer.domElement.toDataURL("image/webp", 0.9);
   fish.dispose();
   cache.set(id, url);
   return url;

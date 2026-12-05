@@ -1,26 +1,30 @@
-// The 18 fish shipped in public/fish, with hiragana names for small children.
+// The 18 fish shipped in public/fish, with hiragana names for small children
+// and a hidden running style (see race.js):
+//   nige 逃げ: fast open-water swimmers   sashi 差し: schooling all-rounders
+//   oikomi 追込: bottom and ambush fish that wait, then dash
 export const FISH_LIST = [
-  { id: "aji", name: "あじ" },
-  { id: "saba", name: "さば" },
-  { id: "tachiuo", name: "たちうお" },
-  { id: "sawara", name: "さわら" },
-  { id: "buri", name: "ぶり" },
-  { id: "madai", name: "まだい" },
-  { id: "hirame", name: "ひらめ" },
-  { id: "kinmedai", name: "きんめだい" },
-  { id: "sanma", name: "さんま" },
-  { id: "shimaaji", name: "しまあじ" },
-  { id: "shirozake", name: "しろざけ" },
-  { id: "maiwashi", name: "まいわし" },
-  { id: "nishin", name: "にしん" },
-  { id: "suketoudara", name: "すけとうだら" },
-  { id: "kawahagi", name: "かわはぎ" },
-  { id: "katsuo", name: "かつお" },
-  { id: "hokke", name: "ほっけ" },
-  { id: "maanago", name: "まあなご" },
+  { id: "aji", name: "あじ", style: "sashi" },
+  { id: "saba", name: "さば", style: "sashi" },
+  { id: "tachiuo", name: "たちうお", style: "oikomi" },
+  { id: "sawara", name: "さわら", style: "nige" },
+  { id: "buri", name: "ぶり", style: "nige" },
+  { id: "madai", name: "まだい", style: "sashi" },
+  { id: "hirame", name: "ひらめ", style: "oikomi" },
+  { id: "kinmedai", name: "きんめだい", style: "sashi" },
+  { id: "sanma", name: "さんま", style: "nige" },
+  { id: "shimaaji", name: "しまあじ", style: "nige" },
+  { id: "shirozake", name: "しろざけ", style: "sashi" },
+  { id: "maiwashi", name: "まいわし", style: "nige" },
+  { id: "nishin", name: "にしん", style: "sashi" },
+  { id: "suketoudara", name: "すけとうだら", style: "oikomi" },
+  { id: "kawahagi", name: "かわはぎ", style: "oikomi" },
+  { id: "katsuo", name: "かつお", style: "nige" },
+  { id: "hokke", name: "ほっけ", style: "oikomi" },
+  { id: "maanago", name: "まあなご", style: "oikomi" },
 ];
 
 export const nameOf = (id) => FISH_LIST.find((f) => f.id === id)?.name ?? id;
+export const styleOf = (id) => FISH_LIST.find((f) => f.id === id)?.style ?? "sashi";
 
 /** Four different fish, chosen at random. */
 export function pickFour() {

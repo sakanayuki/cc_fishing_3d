@@ -1,45 +1,97 @@
-// Race planning. The finishing order is drawn fairly at the start (every fish
-// has the same chance), then each fish gets a progress curve that ends on its
-// finishing time while overtaking along the way, so the race looks close.
+// Race model.
+//
+// Every fish has a hidden running style (fishdata.js):
+//   nige   (逃げ)  sprints at the start and leads, trying to hold on to the end
+//   sashi  (差し)  sits 2nd-3rd until late, then tries to take the lead just before the goal
+//   oikomi (追込)  saves energy at the back until mid-race, then passes everyone at the end
+//
+// Without the player's help the race is fair: the finishing times are drawn
+// so every fish has the same chance to win, whatever its style. The style only
+// shapes how the race looks on the way there. The player's fish can then be
+// helped once with the boost button; a boost given at the right moment for its
+// style (the button sparkles) gains much more distance.
 
 const rand = (a, b) => a + (b - a) * Math.random();
 
-/**
- * @param {number} count number of fish
- * @returns {{order:number[], plans:{T:number, a:number[]}[]}}
- *   order[k] = index of the fish finishing in place k (0 = winner)
- */
-export function planRace(count = 4) {
-  const order = [...Array(count).keys()];
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const plans = new Array(count);
-  let T = rand(26.5, 27.5);
-  order.forEach((fishIndex, place) => {
-    if (place > 0) T += rand(0.25, 0.8); // close finish
-    // wave amplitudes; |a1|π + |a2|2π + |a3|3π < 0.9 keeps the fish always moving forward
-    // kept small so the four fish stay close together on screen
-    let a1 = rand(0.02, 0.045) * (Math.random() < 0.5 ? -1 : 1);
-    // the winner often comes from behind, the last one often led early
-    if (place === 0 && Math.random() < 0.65) a1 = -Math.abs(a1);
-    if (place === count - 1 && Math.random() < 0.65) a1 = Math.abs(a1);
-    const a2 = rand(-0.022, 0.022);
-    const a3 = rand(-0.01, 0.01);
-    plans[fishIndex] = { T, a: [a1, a2, a3], phase: Math.random() * 6 };
-  });
-  return { order, plans };
-}
+// shape of each style: progress = u + A * g(u), with g(0) = g(1) = 0, so every
+// fish ends exactly on its finishing time. The amplitudes keep the speed positive.
+const STYLE_SHAPE = {
+  // ahead early: peak lead around a third of the race
+  nige: { A: 0.09, g: (u) => 4 * u * (1 - u) * (1 - u), dg: (u) => 4 * (1 - u) * (1 - 3 * u) },
+  // just behind the leaders, small late surge
+  sashi: { A: 0.03, g: (u) => 4 * u * (1 - u) * (1 - u) - 6 * u * u * u * (1 - u), dg: (u) => 4 * (1 - u) * (1 - 3 * u) - 6 * (3 * u * u - 4 * u * u * u) },
+  // behind until late, then fast
+  oikomi: { A: 0.09, g: (u) => -4 * u * u * (1 - u), dg: (u) => -4 * (2 * u - 3 * u * u) },
+};
+
+/** When a boost matches each style (as a fraction of the race). */
+export const SPURT_WINDOW = {
+  nige: [0.0, 0.22],
+  sashi: [0.78, 0.94],
+  oikomi: [0.6, 0.84],
+};
+
+export const BOOST = {
+  duration: 3.0, // seconds the spurt lasts
+  // metres gained when the timing matches the style (tuned so each style wins
+  // about 80% of the time with a well-timed boost; sashi's window is late, so
+  // part of its spurt is cut short by the goal)
+  good: { nige: 1.8, sashi: 3.0, oikomi: 2.4 },
+  plain: 0.6, // metres gained otherwise
+};
 
 const RAMP = 0.9; // seconds to get up to speed
 const warp = (t) => t - RAMP * (1 - Math.exp(-t / RAMP));
 
-/** Fraction of the course done (0..1, may exceed 1 slightly after the finish). */
-export function progressAt(plan, t) {
+/**
+ * @param {string[]} styles style of each fish
+ * @returns {{T:number, style:string, w:number, phase:number}[]} plan of each fish
+ */
+export function planRace(styles) {
+  const n = styles.length;
+  const order = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const plans = new Array(n);
+  let T = rand(26.5, 27.5);
+  order.forEach((fish, place) => {
+    if (place > 0) T += rand(0.3, 0.8); // close finish
+    plans[fish] = {
+      T,
+      style: styles[fish],
+      // a little extra wobble so two fish of the same style don't move in lockstep
+      w: rand(-0.012, 0.012),
+      phase: Math.random() * 6,
+    };
+  });
+  return plans;
+}
+
+/** Fraction of the course done at time t without any boost (1 at t = T). */
+export function baseProgress(plan, t) {
   if (t <= 0) return 0;
-  if (t >= plan.T) return 1;
+  if (t >= plan.T) return 1 + (t - plan.T) / plan.T; // keeps going after the line
   const u = warp(t) / warp(plan.T);
-  const [a1, a2, a3] = plan.a;
-  return u + a1 * Math.sin(Math.PI * u) + a2 * Math.sin(2 * Math.PI * u) + a3 * Math.sin(3 * Math.PI * u);
+  const s = STYLE_SHAPE[plan.style];
+  return u + s.A * s.g(u) + plan.w * Math.sin(2 * Math.PI * u);
+}
+
+/** Extra distance (in metres) from a boost started at tb, at time t. */
+export function boostDistance(boost, t) {
+  if (!boost) return 0;
+  const x = (t - boost.t0) / BOOST.duration;
+  if (x <= 0) return 0;
+  if (x >= 1) return boost.gain;
+  // integral of a bell-shaped speed bump: smooth start, smooth stop
+  return boost.gain * x * x * x * (10 - 15 * x + 6 * x * x);
+}
+
+/** Is the boost timing right for this fish's style at time t? */
+export function inSpurtWindow(plan, t) {
+  if (t < 0) return false;
+  const u = t / plan.T;
+  const [a, b] = SPURT_WINDOW[plan.style];
+  return u >= a && u <= b;
 }
