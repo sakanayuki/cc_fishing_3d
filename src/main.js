@@ -65,7 +65,6 @@ function resize() {
   camera.fov = camera.aspect < 1 ? 56 : 44;
   camera.updateProjectionMatrix();
   fx.resize();
-  measureLanes();
 }
 addEventListener("resize", resize);
 
@@ -91,10 +90,16 @@ function loadIds(ids) {
       if (!loading.has(id)) {
         loading.set(
           id,
-          loadBakedFish(FISH_BASE, [id]).then(() => {
-            loaded.add(id);
-            loading.delete(id);
-          }),
+          loadBakedFish(FISH_BASE, [id]).then(
+            () => {
+              loaded.add(id);
+              loading.delete(id);
+            },
+            (err) => {
+              loading.delete(id); // let a later call try again
+              throw err;
+            },
+          ),
         );
       }
       return loading.get(id);
@@ -268,7 +273,7 @@ function disposeRacers() {
   }
   racers = [];
   $("tags").innerHTML = "";
-  $("progress").innerHTML = "";
+  $("names").innerHTML = "";
 }
 
 function spawnRacers(ids, mode) {
@@ -385,7 +390,7 @@ function toStart() {
     moveTo(r, new THREE.Vector3(LANES[i], FISH_Y, -0.7), 0, 3.0);
   });
   camFollowZ = 0;
-  buildProgress();
+  buildNames();
   $("star").classList.add("show");
   $("star").style.clipPath = shapeClip("cookie9");
   const b = $("boost");
@@ -426,36 +431,39 @@ function showCue(c) {
   );
 }
 
-// progress panel: one row per fish, name always shown, icon faces the goal
-let laneTrackW = 0;
-function buildProgress() {
-  const box = $("progress");
+// small name labels that follow each fish (the player's fish also gets the ★)
+const SPARKLES = '<span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+function buildNames() {
+  const box = $("names");
   box.innerHTML = "";
   racers.forEach((r, i) => {
-    const lane = document.createElement("div");
-    lane.className = "lane" + (i === chosen ? " mine" : "");
-    lane.innerHTML = `<div class="rank medal"></div><span class="lname">${r.name}</span><div class="track"><div class="goal"></div><div class="icon"><img alt="" src="${r.thumb}">${
-      i === chosen ? star("mini-star") : ""
-    }</div></div>`;
-    box.appendChild(lane);
-    r.laneEl = lane;
-    r.iconEl = lane.querySelector(".icon");
+    const el = document.createElement("div");
+    el.className = "fname" + (i === chosen ? " mine" : "");
+    el.innerHTML = `<span class="rk medal"></span><span class="nm">${r.name}</span>${SPARKLES}`;
+    box.appendChild(el);
+    r.nameEl = el;
+    r.nameW = 0;
+    r.spurt = false;
   });
-  measureLanes();
 }
 
-function measureLanes() {
-  const r = racers.find((x) => x.laneEl);
-  if (!r) return;
-  const track = r.laneEl.querySelector(".track");
-  laneTrackW = Math.max(0, track.clientWidth - r.iconEl.clientWidth - 22);
+const namePos = new THREE.Vector3();
+/** Screen point just above the fish (where its label sits). */
+function aboveFish(r) {
+  namePos.copy(r.actor.object.position);
+  namePos.y += Math.max(0.1, r.actor.length * 0.12) + 0.04;
+  namePos.project(camera);
+  return [(namePos.x * 0.5 + 0.5) * innerWidth, (-namePos.y * 0.5 + 0.5) * innerHeight];
 }
 
-function updateProgress() {
+function updateNames() {
   for (const r of racers) {
-    if (!r.iconEl) continue;
-    const p = THREE.MathUtils.clamp(r.p, 0, 1);
-    r.iconEl.style.transform = `translate(${(p * laneTrackW).toFixed(1)}px, -50%)`;
+    if (!r.nameEl) continue;
+    let [x, y] = aboveFish(r);
+    // keep the whole name on screen even when the fish is at the edge
+    const half = (r.nameW ||= r.nameEl.offsetWidth) / 2 + 4;
+    x = Math.min(Math.max(x, half), innerWidth - half);
+    r.nameEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }
 
@@ -482,6 +490,7 @@ function updateRace(dt) {
     let p = progressOf(r, t);
     let speed = ((progressOf(r, t + 0.05) - p) * COURSE) / 0.05;
     if (r.finishT === Infinity && p >= 1) {
+      r.spurt = false;
       // exact crossing time inside this frame
       const k = (1 - before) / Math.max(1e-6, p - before);
       r.finishT = Math.max(0, prevT) + k * (t - Math.max(0, prevT));
@@ -496,7 +505,13 @@ function updateRace(dt) {
       speed = r.vEnd * Math.exp(-s / tau);
     } else {
       const boosting = r.boost && t - r.boost.t0 < BOOST.duration;
-      r.actor.setMotion(boosting || t > r.plan.T - 7 ? "power" : "swim");
+      // the other fish show their own strong moment with the boost effect
+      const spurt = i !== chosen && inSpurtWindow(r.plan, t);
+      if (spurt !== r.spurt) {
+        r.spurt = spurt;
+        r.nameEl.classList.toggle("sparkle", spurt);
+      }
+      r.actor.setMotion(boosting || spurt || t > r.plan.T - 7 ? "power" : "swim");
     }
     r.p = p;
     const ph = r.plan.phase;
@@ -515,11 +530,13 @@ function finish(r) {
   race.finished.push(racers.indexOf(r));
   race.lastT = race.t;
   sfx.finish();
-  const medal = r.laneEl.querySelector(".rank");
+  const medal = r.nameEl.querySelector(".rk");
   medal.textContent = String(r.place + 1);
   medal.classList.add(`m${r.place + 1}`);
   medal.style.clipPath = shapeClip(MEDAL_SHAPES[r.place]);
-  r.laneEl.classList.add("done");
+  r.nameEl.classList.remove("sparkle");
+  r.nameEl.classList.add("done");
+  r.nameW = 0; // re-measure with the medal
   if (r.place === 0) {
     jump(r, 1.3);
     sfx.splash();
@@ -560,25 +577,26 @@ function endBoost(good) {
   if (good) b.classList.add("hit");
 }
 
-function updateTrail() {
-  if (!race?.trail || race.t > race.trail.until || chosen < 0) return;
-  if (Math.random() > (race.trail.good ? 0.5 : 0.25)) return;
-  const v = racers[chosen].actor.object.position.clone();
-  v.z -= racers[chosen].actor.length * 0.6;
-  v.project(camera);
-  fx.trail((v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight, race.trail.good);
+const trailPos = new THREE.Vector3();
+function emitTrail(r, good, rate) {
+  if (Math.random() > rate) return;
+  trailPos.copy(r.actor.object.position);
+  trailPos.z -= r.actor.length * 0.6;
+  trailPos.project(camera);
+  fx.trail((trailPos.x * 0.5 + 0.5) * innerWidth, (-trailPos.y * 0.5 + 0.5) * innerHeight, good);
 }
 
-const starPos = new THREE.Vector3();
+function updateTrail() {
+  if (!race) return;
+  if (race.trail && race.t <= race.trail.until && chosen >= 0) emitTrail(racers[chosen], race.trail.good, race.trail.good ? 0.5 : 0.25);
+  for (const r of racers) if (r.spurt) emitTrail(r, true, 0.4);
+}
+
 function updateStar() {
   if (chosen < 0 || !racers[chosen]) return;
-  const r = racers[chosen];
-  starPos.copy(r.actor.object.position);
-  starPos.y += Math.max(0.12, r.actor.length * 0.15) + 0.08;
-  starPos.project(camera);
-  const x = (starPos.x * 0.5 + 0.5) * innerWidth;
-  const y = (-starPos.y * 0.5 + 0.5) * innerHeight;
-  $("star").style.transform = `translate(${x - 32}px, ${y - 64}px)`;
+  const [x, y] = aboveFish(racers[chosen]);
+  // above the name label
+  $("star").style.transform = `translate(${(x - 32).toFixed(1)}px, ${(y - 90).toFixed(1)}px)`;
 }
 
 const tagPos = new THREE.Vector3();
@@ -622,6 +640,7 @@ function showResults() {
     r.actor.drive = null;
   });
   race.cheerAt = race.t;
+  race.shownAt = performance.now();
   jump(racers[order[0]], 0.6);
   if (win) {
     sfx.fanfare();
@@ -646,19 +665,46 @@ function updateResult(dt) {
   }
 }
 
+/** Load these four (or, if that keeps failing, any four) and put them on screen. */
+async function loadAndSpawn(ids, ready) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await ready;
+      await loadIds(ids);
+      releaseExcept(ids);
+      await loadIds(ids); // nothing to do unless something was dropped meanwhile
+      spawnRacers(ids, "move");
+      return;
+    } catch (err) {
+      console.warn("fish load failed, retrying", err);
+      disposeRacers();
+      await new Promise((res) => setTimeout(res, Math.min(4000, 500 * (attempt + 1))));
+      if (attempt >= 1) ids = pickFour();
+      ready = null;
+    }
+  }
+}
+
+let roundBusy = false;
 async function nextRound() {
-  roundToken++;
-  sfx.tap();
-  race = null;
-  $("star").classList.remove("show");
-  const ids = nextIds ?? pickFour();
-  const ready = nextLoad ?? loadIds(ids);
-  nextIds = nextLoad = null;
-  disposeRacers();
-  await withLoading(ready.then(() => loadIds(ids)));
-  releaseExcept(ids);
-  spawnRacers(ids, "move");
-  enterSelect(true);
+  // only one round can be getting ready at a time (fast double taps used to
+  // start two, and one freed the other's fish: the loader then never went away)
+  if (roundBusy) return;
+  roundBusy = true;
+  try {
+    roundToken++;
+    sfx.tap();
+    race = null;
+    $("star").classList.remove("show");
+    const ids = nextIds ?? pickFour();
+    const ready = nextLoad ?? null;
+    nextIds = nextLoad = null;
+    disposeRacers();
+    await withLoading(loadAndSpawn(ids, ready));
+    enterSelect(true);
+  } finally {
+    roundBusy = false;
+  }
   await warmUp();
 }
 
@@ -680,21 +726,34 @@ async function withLoading(p) {
 }
 
 // ---------------------------------------------------------------- input
-$("play").addEventListener("click", async () => {
+// Big targets for small hands: on the title and result screens a tap anywhere
+// works like the big button, and during the race a tap anywhere is びゅーん.
+let started = false;
+async function startGame() {
+  if (started) return;
+  started = true;
   initAudio();
   sfx.tap();
   $("play").disabled = true;
-  await withLoading(firstLoad);
-  enterSelect(false);
-});
+  try {
+    await withLoading(firstLoad);
+  } catch {
+    // the first four failed to load: get a fresh four (retries until it works)
+    await withLoading(loadAndSpawn(pickFour(), null));
+  }
+  enterSelect(racers[0].mode !== "orbit"); // a fresh four swims in from the side
+}
 
-$("again").addEventListener("click", () => {
-  if (state === "result") nextRound();
-});
+function playAgain() {
+  // a short pause so taps meant for the race don't skip the results
+  if (state === "result" && race && !roundBusy && performance.now() - race.shownAt > 900) nextRound();
+}
 
-$("boost").addEventListener("pointerdown", (e) => {
-  e.stopPropagation();
-  useBoost();
+// click (not pointerdown) so the browser lets the first tap start the sound
+app.addEventListener("click", (e) => {
+  if (e.target.closest("#mute")) return;
+  if (state === "title") startGame();
+  else if (state === "result") playAgain();
 });
 
 const muteBtn = $("mute");
@@ -708,6 +767,11 @@ muteBtn.addEventListener("click", (e) => {
 
 const pickPos = new THREE.Vector3();
 app.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#mute")) return;
+  if (state === "race") {
+    useBoost();
+    return;
+  }
   if (e.target.closest("button")) return;
   if (state === "select" && chosen < 0) {
     // pick the fish nearest to the finger (very forgiving for small hands)
@@ -724,9 +788,6 @@ app.addEventListener("pointerdown", (e) => {
       }
     });
     if (best >= 0 && bd < Math.max(innerWidth, innerHeight) * 0.3) choose(best);
-  } else if (state === "race") {
-    fx.cheer(e.clientX, e.clientY);
-    sfx.bubble();
   }
 });
 
@@ -747,8 +808,8 @@ renderer.setAnimationLoop(() => {
   world.update(dt, camera);
   updateTags();
   if (state === "race") {
+    updateNames();
     updateStar();
-    updateProgress();
     updateTrail();
   }
   fx.update(dt);
@@ -763,6 +824,7 @@ const firstLoad = loadIds(firstIds).then(async () => {
   if (racers.length === 0) spawnRacers(firstIds, "orbit");
   await warmUp();
 });
+firstLoad.catch(() => {}); // handled when あそぶ is pressed
 // expose for automated smoke tests
 window.__osakana = {
   get state() {

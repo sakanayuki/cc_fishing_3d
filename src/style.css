@@ -388,100 +388,72 @@ button {
 }
 
 /* ---------- race ---------- */
-/* progress preview: always at the top, quiet and see-through */
-#progress {
+/* small name label that follows each fish */
+#names {
   position: absolute;
-  left: calc(10px + var(--safe-l));
-  right: calc(78px + var(--safe-r));
-  top: calc(10px + var(--safe-t));
-  padding: 6px 8px;
-  border-radius: var(--shape-xl);
-  background: rgba(255, 248, 246, 0.16);
-  -webkit-backdrop-filter: blur(2px);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  inset: 0;
+  transition: opacity 300ms;
 }
-.lane {
-  position: relative;
-  display: grid;
-  grid-template-columns: 26px 6.4em 1fr;
+.fname {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 30px;
-}
-.lane .lname {
-  font-size: 15px;
-  font-weight: 800;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip;
-  text-shadow: 0 1px 3px rgba(0, 30, 50, 0.8);
-}
-.lane.mine .lname {
-  color: var(--md-primary-container);
-}
-.lane .track {
-  position: relative;
-  height: 100%;
+  gap: 3px;
+  height: 22px;
+  padding: 0 9px;
   border-radius: var(--shape-full);
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(0, 30, 50, 0.34);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  will-change: transform;
+  transition:
+    background-color 300ms,
+    color 300ms,
+    border-radius var(--dur-fast) var(--spring-fast-spatial);
 }
-.lane.mine .track {
-  background: color-mix(in srgb, var(--md-primary-container) 38%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--md-primary-container) 80%, transparent);
+.fname.mine {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
-.lane .goal {
-  position: absolute;
-  right: 5px;
-  top: 50%;
+.fname .rk {
+  display: none;
   width: 18px;
   height: 18px;
-  transform: translateY(-50%);
-  border-radius: 4px;
-  opacity: 0.85;
-  background: repeating-conic-gradient(#271814 0 25%, #fff 0 50%) 0 0 / 9px 9px;
-}
-.lane .icon {
-  position: absolute;
-  top: 50%;
-  left: 2px;
-  width: 56px;
-  height: 28px;
-  transform: translate(0, -50%);
-  will-change: transform;
-}
-.lane .icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  /* thumbnails face left; flip so the head points at the goal */
-  transform: scaleX(-1);
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
-}
-.lane .icon .mini-star {
-  position: absolute;
-  right: -6px;
-  top: -8px;
-  width: 20px;
-  height: 20px;
-  fill: var(--md-primary);
-  stroke: #fff;
-  stroke-width: 1.5px;
-}
-.lane .rank {
-  width: 26px;
-  height: 26px;
-  display: grid;
+  margin-left: -6px;
   place-items: center;
-  font-weight: 800;
-  font-size: 15px;
-  transform: scale(0);
-  transition: transform var(--dur-fast) var(--spring-fast-spatial);
+  font-size: 11px;
 }
-.lane.done .rank {
-  transform: scale(1);
+.fname.done .rk {
+  display: grid;
+}
+/* a rival's strong moment: the same sparkle as the boost button */
+.fname.sparkle {
+  background: var(--medal-1);
+  color: var(--medal-1-on);
+  border-radius: var(--shape-md, 8px);
+  animation:
+    boost-pulse 0.7s var(--spring-default-spatial) infinite alternate,
+    glow-s 0.9s ease-in-out infinite alternate;
+}
+.fname .sparkles i:nth-child(1) { left: -7px; top: -8px; }
+.fname .sparkles i:nth-child(2) { right: -7px; top: -10px; animation-delay: 0.3s; }
+.fname .sparkles i:nth-child(3) { right: -9px; bottom: -6px; animation-delay: 0.6s; }
+.fname .sparkles i:nth-child(4) { left: -9px; bottom: -6px; animation-delay: 0.85s; }
+.fname .sparkles i {
+  width: 11px;
+  height: 11px;
+}
+@keyframes glow-s {
+  from {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 8px 3px rgba(255, 200, 61, 0.8);
+  }
+  to {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.95), 0 0 18px 8px rgba(255, 220, 90, 0.95);
+  }
 }
 
 /* one-time boost button (M3 Expressive large FAB) */
@@ -540,16 +512,19 @@ button {
     boost-pulse 0.7s var(--spring-default-spatial) infinite alternate,
     glow 0.9s ease-in-out infinite alternate;
 }
-#boost .sparkles {
+#boost .sparkles,
+.fname .sparkles {
   position: absolute;
   inset: 0;
   pointer-events: none;
   display: none;
 }
-#boost.sparkle .sparkles {
+#boost.sparkle .sparkles,
+.fname.sparkle .sparkles {
   display: block;
 }
-#boost .sparkles i {
+#boost .sparkles i,
+.fname .sparkles i {
   position: absolute;
   width: 16px;
   height: 16px;
@@ -647,14 +622,6 @@ button {
   color: var(--md-on-primary);
   font-size: min(17vmin, 88px);
   white-space: nowrap;
-}
-
-.cheer {
-  position: absolute;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
-  pointer-events: none;
 }
 
 /* ---------- result ---------- */
@@ -756,12 +723,9 @@ button {
   white-space: nowrap;
   font-size: clamp(28px, 7.4vmin, 40px);
 }
-#app[data-state="result"] #progress,
+#app[data-state="result"] #names,
 #app[data-state="result"] #star {
   opacity: 0;
-  transition: opacity 300ms;
-}
-#progress {
   transition: opacity 300ms;
 }
 
@@ -779,13 +743,6 @@ button {
   #select-screen .headline {
     text-align: left;
     padding: 0;
-  }
-  /* progress stays at the top; two columns keep it short */
-  #progress {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 14px;
-    right: calc(84px + var(--safe-r));
   }
   #boost {
     left: auto;

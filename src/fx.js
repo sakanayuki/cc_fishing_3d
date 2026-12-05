@@ -1,4 +1,4 @@
-// 2D effects on top of the 3D view: confetti, cheering stars and bubbles.
+// 2D effects on top of the 3D view: confetti, bubbles and boost sparks.
 const COLORS = ["#b42800", "#ffb4a2", "#ffc83d", "#4fd1c5", "#b98bff", "#ff6fb5", "#ffffff"];
 
 export function createFx(canvas) {
@@ -27,27 +27,6 @@ export function createFx(canvas) {
         c: COLORS[Math.floor(Math.random() * COLORS.length)],
         life: 6,
         sway: Math.random() * 6,
-      });
-    }
-  }
-
-  function cheer(x, y) {
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.4;
-      const sp = 120 + Math.random() * 160;
-      parts.push({
-        kind: i % 3 === 0 ? "star" : "bubble",
-        x,
-        y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp - 60,
-        r: 7 + Math.random() * 9,
-        rot: Math.random() * 6,
-        vr: (Math.random() - 0.5) * 6,
-        c: COLORS[Math.floor(Math.random() * COLORS.length)],
-        life: 1.2,
-        drag: 2.6,
-        up: -120,
       });
     }
   }
@@ -144,5 +123,5 @@ export function createFx(canvas) {
   }
 
   resize();
-  return { resize, update, confetti, cheer, bubbles, trail };
+  return { resize, update, confetti, bubbles, trail };
 }
