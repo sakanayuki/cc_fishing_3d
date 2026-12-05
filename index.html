@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1b6f8f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="description" content="3さいから あそべる おさかなの レース。いちばんに なる おさかなを あてよう！" />
+    <title>おさかなレース</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="app" data-state="boot">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <canvas id="fx" aria-hidden="true"></canvas>
+
+      <div id="ui">
+        <!-- top app bar: sound toggle -->
+        <div id="topbar">
+          <button id="mute" class="icon-btn tonal" aria-label="おと">
+            <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>
+          </button>
+        </div>
+
+        <!-- title -->
+        <section id="title-screen" class="screen">
+          <div class="title-block">
+            <h1 class="display">
+              <span class="t1">おさかな</span><span class="t2">レース</span>
+            </h1>
+            <p class="title-sub">いちばんに なる おさかなを あてよう！</p>
+          </div>
+          <button id="play" class="btn xl filled">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>
+            <span>あそぶ</span>
+          </button>
+        </section>
+
+        <!-- loading -->
+        <section id="loading-screen" class="screen">
+          <div class="loader-wrap"><div class="loader"></div></div>
+        </section>
+
+        <!-- choose -->
+        <section id="select-screen" class="screen">
+          <h2 class="headline">いちばんに なるのは<br />どの こ？</h2>
+          <div id="tags"></div>
+        </section>
+
+        <!-- race -->
+        <section id="race-screen" class="screen">
+          <div id="progress"></div>
+          <div id="star" class="star-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>
+          </div>
+          <div id="countdown"><div class="cd-shape"></div><span class="cd-text"></span></div>
+        </section>
+
+        <!-- result -->
+        <section id="result-screen" class="screen">
+          <div class="result-card">
+            <h2 id="result-title" class="display-s"></h2>
+            <ol id="ranking"></ol>
+            <button id="again" class="btn xl filled">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+              <span>もういっかい</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
