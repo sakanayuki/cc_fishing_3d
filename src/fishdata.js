@@ -9,7 +9,7 @@ export const FISH_LIST = [
   { id: "sawara", name: "さわら", style: "nige" },
   { id: "buri", name: "ぶり", style: "nige" },
   { id: "madai", name: "まだい", style: "sashi" },
-  { id: "hirame", name: "ひらめ", style: "oikomi" },
+  { id: "hirame", name: "ひらめ", style: "oikomi", flat: true }, // flatfish: swims with its white side down
   { id: "kinmedai", name: "きんめだい", style: "sashi" },
   { id: "sanma", name: "さんま", style: "nige" },
   { id: "shimaaji", name: "しまあじ", style: "nige" },
@@ -24,6 +24,8 @@ export const FISH_LIST = [
 ];
 
 export const nameOf = (id) => FISH_LIST.find((f) => f.id === id)?.name ?? id;
+/** Flatfish swim lying on their side, white (blind) side facing the sea floor. */
+export const isFlat = (id) => !!FISH_LIST.find((f) => f.id === id)?.flat;
 export const styleOf = (id) => FISH_LIST.find((f) => f.id === id)?.style ?? "sashi";
 
 /** Four different fish, chosen at random. */

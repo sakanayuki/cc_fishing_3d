@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { createFish, loadBakedFish, unloadFish } from "./vendor/fish-kit.js";
 import { createWorld, COURSE, FISH_Y, LANES } from "./world.js";
 import { BOOST, baseProgress, boostDistance, inSpurtWindow, planRace } from "./race.js";
-import { nameOf, pickFour, styleOf } from "./fishdata.js";
+import { isFlat, nameOf, pickFour, styleOf } from "./fishdata.js";
 import { createFx } from "./fx.js";
 import { shapeClip, startLoader } from "./shapes.js";
 import { initAudio, isMuted, playMusic, setMuted, sfx } from "./audio.js";
@@ -250,7 +250,12 @@ function updateFish(r, dt, time) {
   a.object.position.set(r.pos.x, r.pos.y + bob + jumpHeight(r), r.pos.z);
   a.object.rotation.y = r.yaw;
   a.update(dt);
+  // flatfish (ひらめ): roll the whole swimming pose 90° about the body's
+  // forward axis, so the white side faces down and the body waves up and down
+  if (r.flat) a.body.quaternion.multiply(FLAT_ROLL);
 }
+
+const FLAT_ROLL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 
 function jump(r, amp, motion = "air", after = "range") {
   r.jumpAmp = amp;
@@ -284,6 +289,7 @@ function spawnRacers(ids, mode) {
       id,
       name: nameOf(id),
       style: styleOf(id),
+      flat: isFlat(id),
       actor,
       pos: new THREE.Vector3(),
       yaw: 0,
