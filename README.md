@@ -4,7 +4,7 @@
 ランダムな 4 ひきから「いちばんに なる こ」を えらぶと、うみの なかで じどうで レースが はじまります。
 レースちゅうに 1 かいだけ「びゅーん！」で おうえんできます（がめんの どこを おしても OK）。キラキラ ひかったら チャンス！
 
-- three.js + [Fish Kit](src/vendor/FISH-KIT-LICENSE.txt)（CC0）の 18 しゅの さかな
+- three.js + [Fish Kit](src/vendor/FISH-KIT-LICENSE.txt)（CC0）の 23 しゅの さかなと、[Squid & Shrimp Kit](src/vendor/SQUID-KIT-LICENSE.txt)（CC0）の アオリイカ
 - UI は Material 3 Expressive
 - スマホの たて がめん むけ（よこ がめん にも たいおう）
 
@@ -29,5 +29,6 @@ npm run preview  # ビルド結果を確認
 ## ライセンス
 
 - 魚のモデル・画像・`src/vendor/fish-kit.js`：CC0 1.0（Fish Kit）
+- イカのデータ・画像・`src/vendor/squid-kit.js`：CC0 1.0（Squid & Shrimp Kit）
 - three.js：MIT
 - M PLUS Rounded 1c：SIL Open Font License 1.1

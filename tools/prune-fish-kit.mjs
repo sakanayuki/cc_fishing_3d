@@ -1,15 +1,12 @@
-// Removes per-species data for fish that are not shipped in public/fish,
+// Removes per-species data for fish that are not in src/fishdata.js,
 // so the browser parses far less JavaScript. Run: node tools/prune-fish-kit.mjs
 import fs from "node:fs";
 import * as acorn from "acorn";
 
 const file = new URL("../src/vendor/fish-kit.js", import.meta.url);
 const src = fs.readFileSync(file, "utf8");
-const keep = new Set(
-  fs.readdirSync(new URL("../public/fish/", import.meta.url))
-    .filter((f) => f.endsWith(".glb"))
-    .map((f) => f.replace(/\.glb$/, "")),
-);
+const { FISH_LIST } = await import("../src/fishdata.js");
+const keep = new Set(FISH_LIST.filter((f) => !f.squid).map((f) => f.id));
 const TABLES = new Set(["FILES", "GILLS", "HEAD_FILES", "MOUTHS", "GILL_OPEN", "TAIL_TAPER"]);
 const ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module" });
 const cuts = [];

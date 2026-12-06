@@ -2,9 +2,11 @@
 <!-- Dev-only page used by tools/make-thumbs.cjs to render fish thumbnails. -->
 <html><body><script type="module">
 import { loadFish } from "/src/vendor/fish-kit.js";
+import { loadSquid } from "/src/squid.js";
 import { FISH_LIST } from "/src/fishdata.js";
 import { thumbOf } from "/tools/thumb-render.js";
 const ids = FISH_LIST.map((f) => f.id);
-await loadFish("/assets/fish/", ids, { lo: false });
+await loadFish("/assets/fish/", FISH_LIST.filter((f) => !f.squid).map((f) => f.id), { lo: false });
+for (const f of FISH_LIST) if (f.squid) await loadSquid("/", f.id);
 window.__thumbs = Object.fromEntries(ids.map((id) => [id, thumbOf(id)]));
 </script></body></html>

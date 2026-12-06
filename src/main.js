@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { createFish, loadBakedFish, unloadFish } from "./vendor/fish-kit.js";
 import { createWorld, COURSE, FISH_Y, LANES } from "./world.js";
 import { BOOST, baseProgress, boostDistance, inSpurtWindow, planRace } from "./race.js";
-import { isFlat, nameOf, pickFour, styleOf } from "./fishdata.js";
+import { isFlat, isSquid, nameOf, pickFour, styleOf } from "./fishdata.js";
 import { createFx } from "./fx.js";
 import { shapeClip, startLoader } from "./shapes.js";
 import { initAudio, isMuted, playMusic, setMuted, sfx } from "./audio.js";
@@ -15,6 +15,10 @@ const $ = (id) => document.getElementById(id);
 const app = $("app");
 const BASE = import.meta.env.BASE_URL;
 const FISH_BASE = `${BASE}fish/`;
+const SQUID_BASE = BASE; // holds squid/<id>.json and images
+// the squid code is only downloaded when a squid is in the race
+let squidKit = null;
+const loadSquidKit = () => import("./squid.js").then((m) => (squidKit = m));
 const thumbUrl = (id) => `${BASE}thumbs/${id}.webp`; // pre-rendered by tools/make-thumbs.cjs
 const STAR_SVG =
   '<svg viewBox="0 0 24 24" class="%c"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>';
@@ -90,7 +94,7 @@ function loadIds(ids) {
       if (!loading.has(id)) {
         loading.set(
           id,
-          loadBakedFish(FISH_BASE, [id]).then(
+          (isSquid(id) ? loadSquidKit().then((m) => m.loadSquid(SQUID_BASE, id)) : loadBakedFish(FISH_BASE, [id])).then(
             () => {
               loaded.add(id);
               loading.delete(id);
@@ -109,7 +113,8 @@ function loadIds(ids) {
 
 /** Keep only the models that are on screen or coming next. */
 function releaseExcept(keep) {
-  const drop = [...loaded].filter((id) => !keep.includes(id));
+  // the squid kit keeps its (small) squid data; only fish are freed
+  const drop = [...loaded].filter((id) => !keep.includes(id) && !isSquid(id));
   unloadFish(drop);
   drop.forEach((id) => loaded.delete(id));
 }
@@ -283,7 +288,7 @@ function disposeRacers() {
 
 function spawnRacers(ids, mode) {
   racers = ids.map((id, i) => {
-    const actor = createFish(id);
+    const actor = isSquid(id) ? squidKit.createSquidRacer(id) : createFish(id);
     scene.add(actor.object);
     const r = {
       id,

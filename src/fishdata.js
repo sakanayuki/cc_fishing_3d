@@ -1,4 +1,4 @@
-// The 18 fish shipped in public/fish, with hiragana names for small children
+// The 24 racers (23 fish in public/fish and a squid in public/squid), with hiragana names for small children
 // and a hidden running style (see race.js):
 //   nige 逃げ: fast open-water swimmers   sashi 差し: schooling all-rounders
 //   oikomi 追込: bottom and ambush fish that wait, then dash
@@ -21,11 +21,21 @@ export const FISH_LIST = [
   { id: "katsuo", name: "かつお", style: "nige" },
   { id: "hokke", name: "ほっけ", style: "oikomi" },
   { id: "maanago", name: "まあなご", style: "oikomi" },
+  // added from nachat-aquarium-models.zip
+  { id: "nodoguro", name: "のどぐろ", style: "sashi" },
+  { id: "kibinago", name: "きびなご", style: "nige" },
+  { id: "torafugu", name: "とらふぐ", style: "oikomi" },
+  { id: "amadai", name: "あまだい", style: "sashi" },
+  { id: "kue", name: "くえ", style: "oikomi" },
+  // a squid (squid-shrimp kit): built in code, not a baked fish
+  { id: "aori", name: "あおりいか", style: "nige", squid: true },
 ];
 
 export const nameOf = (id) => FISH_LIST.find((f) => f.id === id)?.name ?? id;
 /** Flatfish swim lying on their side, white (blind) side facing the sea floor. */
 export const isFlat = (id) => !!FISH_LIST.find((f) => f.id === id)?.flat;
+/** Squid use the squid kit instead of the fish kit. */
+export const isSquid = (id) => !!FISH_LIST.find((f) => f.id === id)?.squid;
 export const styleOf = (id) => FISH_LIST.find((f) => f.id === id)?.style ?? "sashi";
 
 /** Four different fish, chosen at random. */

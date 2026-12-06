@@ -2,6 +2,8 @@
 // The pictures are saved to public/thumbs/ so the game never renders them at run time.
 import * as THREE from "three";
 import { createFish } from "/src/vendor/fish-kit.js";
+import { createSquidRacer } from "/src/squid.js";
+import { isSquid } from "/src/fishdata.js";
 
 let renderer = null;
 let scene = null;
@@ -25,12 +27,13 @@ function setup() {
 export function thumbOf(id) {
   if (cache.has(id)) return cache.get(id);
   if (!renderer) setup();
-  const fish = createFish(id);
+  const fish = isSquid(id) ? createSquidRacer(id) : createFish(id);
   fish.object.rotation.y = -Math.PI / 2; // face left
   fish.setMotion("hover");
-  for (let i = 0; i < 3; i++) fish.update(1 / 30);
+  for (let i = 0; i < (isSquid(id) ? 60 : 3); i++) fish.update(1 / 30); // let the squid settle into its pose
   scene.add(fish.object);
-  const box = new THREE.Box3().setFromObject(fish.object);
+  fish.object.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(fish.bodyObject ?? fish.object, true); // precise: the squid rewrites its vertices every frame
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const half = Math.max(size.x * 0.55, size.y * 1.1);
