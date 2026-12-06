@@ -9,9 +9,9 @@ import { createSquid, loadSquids } from "./vendor/squid-kit.js";
 const NO_EGI = "data:text/plain,none";
 export const loadSquid = (base, id) => loadSquids((f) => (f.startsWith("squid/") ? base + f : NO_EGI), [id]);
 
-// fish motions -> squid motions. It swims arms first (head to the goal, like the
-// fish), so from the camera behind it the mantle and its fins are what you see.
-const MOTION = { swim: "forward", power: "forward", hover: "hover", range: "hover", air: "hover" };
+// fish motions -> squid motions. Like a real squid it travels mantle first: the
+// pointed "head" leads toward the goal and the camera behind sees the arms trail.
+const MOTION = { swim: "backward", power: "backward", hover: "hover", range: "hover", air: "hover" };
 
 class SquidRacer {
   object = new THREE.Group();
@@ -44,11 +44,13 @@ class SquidRacer {
       this.jetIn = 1.1;
       b.jet(0.45);
     }
-    b.yaw = b.pitch = b.roll = 0;
+    // always mantle tip forward (+Z of this.object), arms back
+    b.yaw = Math.PI;
+    b.pitch = b.roll = 0;
     const root = a.squid.root;
-    // centre the mantle-and-head on the game's point (arms point +Z)
-    root.position.set(0, 0, a.mantleLength * 0.2);
-    root.rotation.set(0, 0, 0, "YXZ");
+    // centre the mantle-and-head on the game's point
+    root.position.set(0, 0, -a.mantleLength * 0.2);
+    root.rotation.set(0, Math.PI, 0, "YXZ");
   }
 
   /** Just the squid's body (the kit's object also holds ink, lure and line). */
